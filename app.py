@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 st.set_page_config(page_title="Football AI Predictor", page_icon="⚽", layout="centered")
 
 st.title("⚽ AI Football Match Predictor")
-st.write("হোম ও অ্যাওয়ে আলাদা ফর্ম এবং দীর্ঘমেয়াদী ডেটা বিশ্লেষণকারী এআই মডেল।")
+st.write("হোম ও অ্যাওয়ে আলাদা ফর্ম, Top 3 স্কোর এবং HT/FT বিশ্লেষণকারী এআই মডেল।")
 
 def calculate_prediction(home_for, home_against, away_for, away_against):
     home_xg = (home_for + away_against) / 2
@@ -18,17 +18,14 @@ def calculate_prediction(home_for, home_against, away_for, away_against):
     
     home_win, draw, away_win = 0.0, 0.0, 0.0
     over_15, over_25, over_35, btts = 0.0, 0.0, 0.0, 0.0
-    best_score = (0, 0)
-    max_prob = 0.0
     total_prob = 0.0
+    score_list = []
     
     for h in range(8):
         for a in range(8):
             prob = home_probs[h] * away_probs[a]
             total_prob += prob
-            if prob > max_prob:
-                max_prob = prob
-                best_score = (h, a)
+            score_list.append((f"{h} - {a}", prob))
             if h > a:
                 home_win += prob
             elif h == a:
@@ -44,6 +41,39 @@ def calculate_prediction(home_for, home_against, away_for, away_against):
             if h > 0 and a > 0:
                 btts += prob
                 
+    # শীর্ষ ৩টি সম্ভাব্য স্কোরলাইন বের করা
+    score_list.sort(key=lambda x: x[1], reverse=True)
+    top_3_scores = [(s, (p / total_prob) * 100) for s, p in score_list[:3]]
+    
+    # HT/FT (Half-Time / Full-Time) হিসাব (প্রথমার্ধে সাধারণত ৪৫% গোল হয়)
+    ht_h_xg = home_xg * 0.45
+    ht_a_xg = away_xg * 0.45
+    sh_h_xg = home_xg * 0.55
+    sh_a_xg = away_xg * 0.55
+    
+    ht_h_probs = [poisson.pmf(i, ht_h_xg) for i in range(6)]
+    ht_a_probs = [poisson.pmf(i, ht_a_xg) for i in range(6)]
+    sh_h_probs = [poisson.pmf(i, sh_h_xg) for i in range(6)]
+    sh_a_probs = [poisson.pmf(i, sh_a_xg) for i in range(6)]
+    
+    ht_ft_probs = {"1/1": 0.0, "1/X": 0.0, "1/2": 0.0, "X/1": 0.0, "X/X": 0.0, "X/2": 0.0, "2/1": 0.0, "2/X": 0.0, "2/2": 0.0}
+    ht_ft_total = 0.0
+    
+    for h1 in range(6):
+        for a1 in range(6):
+            p1 = ht_h_probs[h1] * ht_a_probs[a1]
+            ht_res = "1" if h1 > a1 else ("X" if h1 == a1 else "2")
+            for h2 in range(6):
+                for a2 in range(6):
+                    p2 = sh_h_probs[h2] * sh_a_probs[a2]
+                    ft_h, ft_a = h1 + h2, a1 + a2
+                    ft_res = "1" if ft_h > ft_a else ("X" if ft_h == ft_a else "2")
+                    comb = f"{ht_res}/{ft_res}"
+                    ht_ft_probs[comb] += p1 * p2
+                    ht_ft_total += p1 * p2
+                    
+    sorted_ht_ft = sorted([(k, (v / ht_ft_total) * 100) for k, v in ht_ft_probs.items()], key=lambda x: x[1], reverse=True)
+    
     o15 = (over_15 / total_prob) * 100
     o25 = (over_25 / total_prob) * 100
     o35 = (over_35 / total_prob) * 100
@@ -62,7 +92,8 @@ def calculate_prediction(home_for, home_against, away_for, away_against):
         "btts_no": 100 - ((btts / total_prob) * 100),
         "home_xg": home_xg,
         "away_xg": away_xg,
-        "best_score": f"{best_score[0]} - {best_score[1]}"
+        "top_3_scores": top_3_scores,
+        "ht_ft": sorted_ht_ft[:4]
     }
 
 def display_results(h_name, a_name, res, info_text=""):
@@ -71,11 +102,24 @@ def display_results(h_name, a_name, res, info_text=""):
         st.caption(info_text)
         
     col1, col2, col3 = st.columns(3)
-    col1.metric(f"{h_name} জয়", f"{res['home_win']:.1f}%")
-    col2.metric("ড্র (Draw)", f"{res['draw']:.1f}%")
-    col3.metric(f"{a_name} জয়", f"{res['away_win']:.1f}%")
+    col1.metric(f"{h_name} জয় (1)", f"{res['home_win']:.1f}%")
+    col2.metric("ড্র (X)", f"{res['draw']:.1f}%")
+    col3.metric(f"{a_name} জয় (2)", f"{res['away_win']:.1f}%")
     
     st.divider()
+    st.subheader("🎯 শীর্ষ ৩টি সম্ভাব্য কারেক্ট স্কোর")
+    sc1, sc2, sc3 = st.columns(3)
+    sc1.metric("১ম পছন্দ", res['top_3_scores'][0][0], f"{res['top_3_scores'][0][1]:.1f}%")
+    sc2.metric("২য় পছন্দ", res['top_3_scores'][1][0], f"{res['top_3_scores'][1][1]:.1f}%")
+    sc3.metric("৩য় পছন্দ", res['top_3_scores'][2][0], f"{res['top_3_scores'][2][1]:.1f}%")
+    
+    st.subheader("⏱️ সম্ভাব্য HT / FT (Half-Time / Full-Time)")
+    ht_df = pd.DataFrame({
+        "HT / FT অপশন": [item[0] for item in res['ht_ft']],
+        "সম্ভাবনা (%)": [f"{item[1]:.1f}%" for item in res['ht_ft']]
+    })
+    st.table(ht_df)
+    
     st.subheader("⚽ ওভার / আন্ডার (Over / Under) গোল")
     ou_df = pd.DataFrame({
         "গোল লাইন": ["1.5 গোল", "2.5 গোল", "3.5 গোল"],
@@ -85,12 +129,10 @@ def display_results(h_name, a_name, res, info_text=""):
     st.table(ou_df)
     
     st.subheader("📊 অন্যান্য গুরুত্বপূর্ণ তথ্য")
-    c1, c2 = st.columns(2)
-    c1.metric("সম্ভাব্য স্কোরলাইন", res['best_score'])
-    c2.metric("BTTS (উভয় দল গোল)", f"Yes: {res['btts_yes']:.1f}% | No: {res['btts_no']:.1f}%")
+    st.write(f"**BTTS (উভয় দল গোল):** Yes: `{res['btts_yes']:.1f}%` | No: `{res['btts_no']:.1f}%`")
     st.write(f"**এক্সপেক্টেড গোল (xG):** {h_name} (`{res['home_xg']:.2f}`) — {a_name} (`{res['away_xg']:.2f}`)")
 
-tab1, tab2 = st.tabs(["🌍 বড় লিগ ও কাপ (অটো ২৫ ম্যাচ)", "🏆 ছোট কাপ ও কাস্টম (১-১০০ ম্যাচ)"])
+tab1, tab2 = st.tabs(["🌍 বড় লিগ (ফ্রি অটো ১২টি)", "🏆 ইউরোপা/কনফারেন্স/এ-লিগ ও কাপ"])
 
 with tab1:
     api_key = st.secrets.get("FOOTBALL_DATA_KEY", "").strip()
@@ -105,7 +147,6 @@ with tab1:
 
         LEAGUES = {
             "🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier League (England)": "PL",
-            "🏆 FA Cup (England)": "FAC",
             "🏴󠁧󠁢󠁥󠁮󠁧󠁿 EFL Championship": "ELC",
             "🇪🇸 La Liga (Spain)": "PD",
             "🇩🇪 Bundesliga (Germany)": "BL1",
@@ -114,7 +155,9 @@ with tab1:
             "🏆 UEFA Champions League": "CL",
             "🇵🇹 Primeira Liga (Portugal)": "PPL",
             "🇳🇱 Eredivisie (Netherlands)": "DED",
-            "🇧🇷 Brasileirão Serie A": "BSA"
+            "🇧🇷 Brasileirão Serie A": "BSA",
+            "🌍 FIFA World Cup": "WC",
+            "🇪🇺 UEFA European Championship": "EC"
         }
 
         @st.cache_data(ttl=1800)
@@ -165,7 +208,7 @@ with tab1:
                 return {"avg_scored": venue_scored / venue_count, "avg_conceded": venue_conceded / venue_count, "used": f"ঘরের/বাইরের মাঠের {venue_count} ম্যাচ"}
             return {"avg_scored": all_scored / all_count, "avg_conceded": all_conceded / all_count, "used": f"মোট {all_count} ম্যাচ"}
 
-        selected_league = st.selectbox("১. লিগ বা কাপ নির্বাচন করুন:", list(LEAGUES.keys()))
+        selected_league = st.selectbox("১. লিগ নির্বাচন করুন (ফ্রি প্ল্যানের ১২টি):", list(LEAGUES.keys()))
         league_code = LEAGUES[selected_league]
 
         with st.spinner("ম্যাচের তালিকা লোড হচ্ছে..."):
@@ -184,38 +227,7 @@ with tab1:
                 h_id, a_id = m_info['homeTeam']['id'], m_info['awayTeam']['id']
                 h_name, a_name = m_info['homeTeam']['name'], m_info['awayTeam']['name']
                 
-                with st.spinner("শেষ ২৫ ম্যাচ থেকে হোম ও অ্যাওয়ে ফর্ম বিশ্লেষণ করা হচ্ছে..."):
+                with st.spinner("শেষ ২৫ ম্যাচ বিশ্লেষণ করা হচ্ছে..."):
                     h_stats = get_team_venue_goals(h_id, is_home=True)
                     a_stats = get_team_venue_goals(a_id, is_home=False)
                     
-                if h_stats and a_stats:
-                    res = calculate_prediction(h_stats['avg_scored'], h_stats['avg_conceded'], a_stats['avg_scored'], a_stats['avg_conceded'])
-                    info = f"হিসাবের ভিত্তি: {h_name} ({h_stats['used']}) এবং {a_name} ({a_stats['used']})"
-                    display_results(h_name, a_name, res, info)
-                else:
-                    st.error("এই দলগুলোর পর্যাপ্ত ডেটা পাওয়া যায়নি।")
-
-with tab2:
-    st.info("💡 বাংলাদেশ, কাতার, ইতালি কাপ বা যেকোনো লিগের পয়েন্ট টেবিল দেখে নিচের ঘরগুলো পূরণ করুন।")
-    
-    col_h, col_a = st.columns(2)
-    with col_h:
-        st.subheader("🏠 হোম টিম")
-        m_home_name = st.text_input("হোম দলের নাম:", value="", placeholder="যেমন: Bashundhara Kings")
-        h_matches = st.number_input("হোম দল কয়টি ম্যাচ খেলেছে?", min_value=1, max_value=100, value=20, key="hm")
-        h_scored_total = st.number_input("মোট গোল করেছে:", min_value=0, max_value=300, value=35, key="hs")
-        h_conceded_total = st.number_input("মোট গোল খেয়েছে:", min_value=0, max_value=300, value=15, key="hc")
-        
-    with col_a:
-        st.subheader("✈️ অ্যাওয়ে টিম")
-        m_away_name = st.text_input("অ্যাওয়ে দলের নাম:", value="", placeholder="যেমন: Abahani Limited")
-        a_matches = st.number_input("অ্যাওয়ে দল কয়টি ম্যাচ খেলেছে?", min_value=1, max_value=100, value=20, key="am")
-        a_scored_total = st.number_input("মোট গোল করেছে:", min_value=0, max_value=300, value=28, key="as")
-        a_conceded_total = st.number_input("মোট গোল খেয়েছে:", min_value=0, max_value=300, value=18, key="ac")
-
-    if st.button("🔮 কাস্টম ম্যাচ প্রেডিকশন দেখুন", key="manual_btn", use_container_width=True):
-        home_label = m_home_name if m_home_name.strip() else "Home Team"
-        away_label = m_away_name if m_away_name.strip() else "Away Team"
-        res_manual = calculate_prediction(h_scored_total / h_matches, h_conceded_total / h_matches, a_scored_total / a_matches, a_conceded_total / a_matches)
-        info_manual = f"হিসাবের ভিত্তি: {home_label} ({h_matches} ম্যাচ) এবং {away_label} ({a_matches} ম্যাচ)"
-        display_results(home_label, away_label, res_manual, info_manual)
