@@ -217,4 +217,16 @@ with tab2:
         a_scored_total = st.number_input("মোট গোল করেছে:", min_value=0, max_value=300, value=28, key="as")
         a_conceded_total = st.number_input("মোট গোল খেয়েছে:", min_value=0, max_value=300, value=18, key="ac")
 
-    if st.button("🔮 কাস্টম ম্যাচ প্রেডিকশন দেখুন", key="manual_btn", use_container_width=True):
+    if st.button("🔮 কাস্টম ম্যাচ প্রেডিকশন দেখুন",     if st.button("🔮 কাস্টম ম্যাচ প্রেডিকশন দেখুন", key="manual_btn", use_container_width=True):
+        home_label = m_home_name if m_home_name.strip() else "Home Team"
+        away_label = m_away_name if m_away_name.strip() else "Away Team"
+        
+        res_manual = calculate_prediction(
+            h_scored_total / h_matches,
+            h_conceded_total / h_matches,
+            a_scored_total / a_matches,
+            a_conceded_total / a_matches
+        )
+        info_manual = f"হিসাবের ভিত্তি: {home_label} ({h_matches} ম্যাচ) এবং {away_label} ({a_matches} ম্যাচ)"
+        display_results(home_label, away_label, res_manual, info_manual)
+
