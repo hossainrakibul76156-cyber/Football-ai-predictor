@@ -22,7 +22,7 @@ HEADERS = {
     'x-rapidapi-host': "v3.football.api-sports.io",
     'x-rapidapi-key': api_key
 }
-BASE_URL = "https://api-sports.io"
+BASE_URL ="https://api-sports.io"
 
 # জনপ্রিয় লিগসমূহ (API-Football League IDs)
 LEAGUES = {
