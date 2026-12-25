@@ -7,9 +7,8 @@ from datetime import datetime, timedelta
 st.set_page_config(page_title="Football AI Predictor", page_icon="⚽", layout="centered")
 
 st.title("⚽ AI Football Match Predictor")
-st.write("বড় লিগের অটোমেটিক প্রেডিকশন এবং ছোট ঘরোয়া কাপের কাস্টম বিশ্লেষণ।")
+st.write("হোম ও অ্যাওয়ে আলাদা ফর্ম এবং দীর্ঘমেয়াদী ডেটা বিশ্লেষণকারী এআই মডেল।")
 
-# প্রেডিকশন ক্যালকুলেশন ফাংশন (উভয় ট্যাবের জন্য)
 def calculate_prediction(home_for, home_against, away_for, away_against):
     home_xg = (home_for + away_against) / 2
     away_xg = (away_for + home_against) / 2
@@ -66,8 +65,11 @@ def calculate_prediction(home_for, home_against, away_for, away_against):
         "best_score": f"{best_score[0]} - {best_score[1]}"
     }
 
-def display_results(h_name, a_name, res):
+def display_results(h_name, a_name, res, info_text=""):
     st.success("বিশ্লেষণ সম্পন্ন হয়েছে!")
+    if info_text:
+        st.caption(info_text)
+        
     col1, col2, col3 = st.columns(3)
     col1.metric(f"{h_name} জয়", f"{res['home_win']:.1f}%")
     col2.metric("ড্র (Draw)", f"{res['draw']:.1f}%")
@@ -88,10 +90,9 @@ def display_results(h_name, a_name, res):
     c2.metric("BTTS (উভয় দল গোল)", f"Yes: {res['btts_yes']:.1f}% | No: {res['btts_no']:.1f}%")
     st.write(f"**এক্সপেক্টেড গোল (xG):** {h_name} (`{res['home_xg']:.2f}`) — {a_name} (`{res['away_xg']:.2f}`)")
 
-# দুটি আলাদা ট্যাব তৈরি
-tab1, tab2 = st.tabs(["🌍 বড় লিগ ও কাপ (অটো)", "🏆 ছোট কাপ (বাংলাদেশ/কাতার/ইতালি)"])
+tab1, tab2 = st.tabs(["🌍 বড় লিগ ও কাপ (অটো ২৫ ম্যাচ)", "🏆 ছোট কাপ ও কাস্টম (১-১০০ ম্যাচ)"])
 
-# ================= ট্যাব ১: অটোমেটিক বড় লিগ ও কাপ =================
+# ================= ট্যাব ১: অটোমেটিক ২৫ ম্যাচ ও হোম/অ্যাওয়ে ফর্ম =================
 with tab1:
     api_key = st.secrets.get("FOOTBALL_DATA_KEY", "").strip()
     if not api_key:
@@ -128,27 +129,44 @@ with tab1:
             return res.json().get('matches', []), None
 
         @st.cache_data(ttl=3600)
-        def get_team_recent_goals(team_id):
-            url = f"{BASE_URL}/teams/{team_id}/matches?status=FINISHED&limit=15"
+        def get_team_venue_goals(team_id, is_home=True):
+            # শেষ ২৫টি ম্যাচ থেকে হোম বা অ্যাওয়ে আলাদা ফর্ম বের করা
+            url = f"{BASE_URL}/teams/{team_id}/matches?status=FINISHED&limit=25"
             res = requests.get(url, headers=HEADERS)
             if res.status_code != 200:
                 return None
             matches = res.json().get('matches', [])
-            scored, conceded, count = 0, 0, 0
+            
+            venue_scored, venue_conceded, venue_count = 0, 0, 0
+            all_scored, all_conceded, all_count = 0, 0, 0
+            
             for m in matches:
                 score = m.get('score', {}).get('fullTime', {})
                 h_goals, a_goals = score.get('home'), score.get('away')
                 if h_goals is not None and a_goals is not None:
                     if m['homeTeam']['id'] == team_id:
-                        scored += h_goals
-                        conceded += a_goals
+                        all_scored += h_goals
+                        all_conceded += a_goals
+                        all_count += 1
+                        if is_home:
+                            venue_scored += h_goals
+                            venue_conceded += a_goals
+                            venue_count += 1
                     else:
-                        scored += a_goals
-                        conceded += h_goals
-                    count += 1
-            if count == 0:
+                        all_scored += a_goals
+                        all_conceded += h_goals
+                        all_count += 1
+                        if not is_home:
+                            venue_scored += a_goals
+                            venue_conceded += h_goals
+                            venue_count += 1
+                            
+            if all_count == 0:
                 return None
-            return {"avg_scored": scored / count, "avg_conceded": conceded / count}
+            # অন্তত ৪টি হোম/অ্যাওয়ে ম্যাচ থাকলে সেটির গড় নেবে, নাহলে সব ম্যাচের গড় নেবে
+            if venue_count >= 4:
+                return {"avg_scored": venue_scored / venue_count, "avg_conceded": venue_conceded / venue_count, "used": f"ঘরের/বাইরের মাঠের {venue_count} ম্যাচ"}
+            return {"avg_scored": all_scored / all_count, "avg_conceded": all_conceded / all_count, "used": f"মোট {all_count} ম্যাচ"}
 
         selected_league = st.selectbox("১. লিগ বা কাপ নির্বাচন করুন:", list(LEAGUES.keys()))
         league_code = LEAGUES[selected_league]
@@ -169,40 +187,34 @@ with tab1:
                 h_id, a_id = m_info['homeTeam']['id'], m_info['awayTeam']['id']
                 h_name, a_name = m_info['homeTeam']['name'], m_info['awayTeam']['name']
                 
-                with st.spinner("সাম্প্রতিক ফর্ম বিশ্লেষণ করা হচ্ছে..."):
-                    h_stats = get_team_recent_goals(h_id)
-                    a_stats = get_team_recent_goals(a_id)
+                with st.spinner("শেষ ২৫ ম্যাচ থেকে হোম ও অ্যাওয়ে ফর্ম বিশ্লেষণ করা হচ্ছে..."):
+                    h_stats = get_team_venue_goals(h_id, is_home=True)
+                    a_stats = get_team_venue_goals(a_id, is_home=False)
                     
                 if h_stats and a_stats:
                     res = calculate_prediction(h_stats['avg_scored'], h_stats['avg_conceded'], a_stats['avg_scored'], a_stats['avg_conceded'])
-                    display_results(h_name, a_name, res)
+                    info = f"হিসাবের ভিত্তি: {h_name} ({h_stats['used']}) এবং {a_name} ({a_stats['used']})"
+                    display_results(h_name, a_name, res, info)
                 else:
                     st.error("এই দলগুলোর পর্যাপ্ত ডেটা পাওয়া যায়নি।")
 
-# ================= ট্যাব ২: ছোট কাপ ও ঘরোয়া লিগ (Flashscore ডেটা দিয়ে) =================
+# ================= ট্যাব ২: ছোট কাপ ও কাস্টম ম্যাচ (১-১০০ ম্যাচ) =================
 with tab2:
-    st.info("💡 বাংলাদেশ ফেডারেশন কাপ, কাতার কাপ, ইতালি কাপ বা আলজেরিয়া কাপের জন্য Flashscore দেখে নিচের ঘরগুলো পূরণ করুন।")
-    
-    num_matches = st.slider("কতটি শেষ ম্যাচের হিসাব দিচ্ছেন?", min_value=3, max_value=10, value=5)
+    st.info("💡 বাংলাদেশ, কাতার, ইতালি কাপ বা যেকোনো লিগের পয়েন্ট টেবিল (Overall বা Home/Away) দেখে নিচের ঘরগুলো পূরণ করুন।")
     
     col_h, col_a = st.columns(2)
     with col_h:
         st.subheader("🏠 হোম টিম")
-        m_home_name = st.text_input("হোম দলের নাম:", value="Bashundhara Kings")
-        h_scored_total = st.number_input(f"শেষ {num_matches} ম্যাচে মোট গোল করেছে:", min_value=0, max_value=50, value=9, key="hs")
-        h_conceded_total = st.number_input(f"শেষ {num_matches} ম্যাচে মোট গোল খেয়েছে:", min_value=0, max_value=50, value=4, key="hc")
+        m_home_name = st.text_input("হোম দলের নাম:", value="", placeholder="যেমন: Bashundhara Kings")
+        h_matches = st.number_input("হোম দল কয়টি ম্যাচ খেলেছে?", min_value=1, max_value=100, value=20, key="hm")
+        h_scored_total = st.number_input("মোট গোল করেছে:", min_value=0, max_value=300, value=35, key="hs")
+        h_conceded_total = st.number_input("মোট গোল খেয়েছে:", min_value=0, max_value=300, value=15, key="hc")
         
     with col_a:
         st.subheader("✈️ অ্যাওয়ে টিম")
-        m_away_name = st.text_input("অ্যাওয়ে দলের নাম:", value="Abahani Limited")
-        a_scored_total = st.number_input(f"শেষ {num_matches} ম্যাচে মোট গোল করেছে:", min_value=0, max_value=50, value=7, key="as")
-        a_conceded_total = st.number_input(f"শেষ {num_matches} ম্যাচে মোট গোল খেয়েছে:", min_value=0, max_value=50, value=5, key="ac")
+        m_away_name = st.text_input("অ্যাওয়ে দলের নাম:", value="", placeholder="যেমন: Abahani Limited")
+        a_matches = st.number_input("অ্যাওয়ে দল কয়টি ম্যাচ খেলেছে?", min_value=1, max_value=100, value=20, key="am")
+        a_scored_total = st.number_input("মোট গোল করেছে:", min_value=0, max_value=300, value=28, key="as")
+        a_conceded_total = st.number_input("মোট গোল খেয়েছে:", min_value=0, max_value=300, value=18, key="ac")
 
     if st.button("🔮 কাস্টম ম্যাচ প্রেডিকশন দেখুন", key="manual_btn", use_container_width=True):
-        res_manual = calculate_prediction(
-            h_scored_total / num_matches,
-            h_conceded_total / num_matches,
-            a_scored_total / num_matches,
-            a_conceded_total / num_matches
-        )
-        display_results(m_home_name, m_away_name, res_manual)
