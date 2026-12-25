@@ -20,7 +20,7 @@ if not api_key:
 HEADERS = {
     'x-apisports-key': api_key
 }
-BASE_URL = "https://api-sports.io"
+BASE_URL = "https://" + "v3.football." + "api-sports.io"
 
 LEAGUES = {
     "🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier League (England)": 39,
