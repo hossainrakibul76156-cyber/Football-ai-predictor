@@ -71,16 +71,19 @@ def predict_match(h_data, a_data):
     home_xg = (h_data['avg_scored'] + a_data['avg_conceded']) / 2
     away_xg = (a_data['avg_scored'] + h_data['avg_conceded']) / 2
     
-    home_probs = [poisson.pmf(i, home_xg) for i in range(7)]
-    away_probs = [poisson.pmf(i, away_xg) for i in range(7)]
+    home_probs = [poisson.pmf(i, home_xg) for i in range(8)]
+    away_probs = [poisson.pmf(i, away_xg) for i in range(8)]
     
-    home_win, draw, away_win, over_25, btts = 0.0, 0.0, 0.0, 0.0, 0.0
+    home_win, draw, away_win = 0.0, 0.0, 0.0
+    over_15, over_25, over_35, btts = 0.0, 0.0, 0.0, 0.0
     best_score = (0, 0)
     max_prob = 0.0
+    total_prob = 0.0
     
-    for h in range(7):
-        for a in range(7):
+    for h in range(8):
+        for a in range(8):
             prob = home_probs[h] * away_probs[a]
+            total_prob += prob
             if prob > max_prob:
                 max_prob = prob
                 best_score = (h, a)
@@ -90,18 +93,31 @@ def predict_match(h_data, a_data):
                 draw += prob
             else:
                 away_win += prob
+            if (h + a) > 1.5:
+                over_15 += prob
             if (h + a) > 2.5:
                 over_25 += prob
+            if (h + a) > 3.5:
+                over_35 += prob
             if h > 0 and a > 0:
                 btts += prob
                 
-    total = home_win + draw + away_win
+    o15 = (over_15 / total_prob) * 100
+    o25 = (over_25 / total_prob) * 100
+    o35 = (over_35 / total_prob) * 100
+    
     return {
-        "home_win": (home_win / total) * 100,
-        "draw": (draw / total) * 100,
-        "away_win": (away_win / total) * 100,
-        "over_25": (over_25 / total) * 100,
-        "btts": (btts / total) * 100,
+        "home_win": (home_win / total_prob) * 100,
+        "draw": (draw / total_prob) * 100,
+        "away_win": (away_win / total_prob) * 100,
+        "over_15": o15,
+        "under_15": 100 - o15,
+        "over_25": o25,
+        "under_25": 100 - o25,
+        "over_35": o35,
+        "under_35": 100 - o35,
+        "btts_yes": (btts / total_prob) * 100,
+        "btts_no": 100 - ((btts / total_prob) * 100),
         "home_xg": home_xg,
         "away_xg": away_xg,
         "best_score": f"{best_score[0]} - {best_score[1]}"
@@ -149,12 +165,19 @@ else:
             col3.metric(f"{a_name} জয়", f"{res['away_win']:.1f}%")
             
             st.divider()
-            st.subheader("📊 বিস্তারিত প্রেডিকশন ও গোল সম্ভাবনা")
+            st.subheader("⚽ ওভার / আন্ডার (Over / Under) গোল")
+            ou_df = pd.DataFrame({
+                "গোল লাইন": ["1.5 গোল", "2.5 গোল", "3.5 গোল"],
+                "Over (বেশি)": [f"{res['over_15']:.1f}%", f"{res['over_25']:.1f}%", f"{res['over_35']:.1f}%"],
+                "Under (কম)": [f"{res['under_15']:.1f}%", f"{res['under_25']:.1f}%", f"{res['under_35']:.1f}%"]
+            })
+            st.table(ou_df)
+            
+            st.subheader("📊 অন্যান্য গুরুত্বপূর্ণ তথ্য")
             c1, c2 = st.columns(2)
             c1.metric("সম্ভাব্য স্কোরলাইন", res['best_score'])
-            c2.metric("Over 2.5 গোল", f"{res['over_25']:.1f}%")
+            c2.metric("BTTS (উভয় দল গোল)", f"Yes: {res['btts_yes']:.1f}% | No: {res['btts_no']:.1f}%")
             
-            st.write(f"**উভয় দল গোল করবে (BTTS - Yes):** `{res['btts']:.1f}%`")
-            st.write(f"**এক্সপেক্টেড গোল (xG):** {h_name} (`{res['home_xg']:.2f}`) — {a_name} (`{res['away_xg']:.2f}`)")
+            st.write(f"**এক্সপেক্টেড গোল (xG):** {h_name} (`{res['home_xg']:.2f}`) — {away_name} (`{res['away_xg']:.2f}`)")
         else:
             st.error("এই দলগুলোর সাম্প্রতিক ম্যাচের পর্যাপ্ত ডেটা পাওয়া যায়নি।")
