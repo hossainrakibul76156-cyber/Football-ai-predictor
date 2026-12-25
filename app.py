@@ -178,6 +178,6 @@ else:
             c1.metric("সম্ভাব্য স্কোরলাইন", res['best_score'])
             c2.metric("BTTS (উভয় দল গোল)", f"Yes: {res['btts_yes']:.1f}% | No: {res['btts_no']:.1f}%")
             
-            st.write(f"**এক্সপেক্টেড গোল (xG):** {h_name} (`{res['home_xg']:.2f}`) — {away_name} (`{res['away_xg']:.2f}`)")
+            st.write(f"**এক্সপেক্টেড গোল (xG):** {h_name} (`{res['home_xg']:.2f}`) — {a_name} (`{res['away_xg']:.2f}`)")
         else:
             st.error("এই দলগুলোর সাম্প্রতিক ম্যাচের পর্যাপ্ত ডেটা পাওয়া যায়নি।")
