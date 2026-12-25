@@ -9,22 +9,19 @@ st.set_page_config(page_title="Football AI Predictor", page_icon="⚽", layout="
 st.title("⚽ AI Football Match Predictor")
 st.write("বড় লিগের ম্যাচ সিলেক্ট করুন এবং অটোমেটিক গাণিতিক প্রেডিকশন দেখুন।")
 
-# API Key সেটআপ
-api_key = st.secrets.get("API_FOOTBALL_KEY", "")
+api_key = st.secrets.get("API_FOOTBALL_KEY", "").strip()
 if not api_key:
-    api_key = st.text_input("আপনার API-Football Key দিন:", type="password")
+    api_key = st.text_input("আপনার API-Football Key দিন:", type="password").strip()
 
 if not api_key:
     st.warning("অনুগ্রহ করে আপনার API-Football Key প্রদান করুন।")
     st.stop()
 
 HEADERS = {
-    'x-rapidapi-host': "v3.football.api-sports.io",
-    'x-rapidapi-key': api_key
+    'x-apisports-key': api_key
 }
-BASE_URL ="https://api-sports.io"
+BASE_URL = "https://api-sports.io"
 
-# জনপ্রিয় লিগসমূহ (API-Football League IDs)
 LEAGUES = {
     "🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier League (England)": 39,
     "🇪🇸 La Liga (Spain)": 140,
@@ -36,7 +33,6 @@ LEAGUES = {
     "🇳🇱 Eredivisie (Netherlands)": 88
 }
 
-# ক্যাশিং ফাংশন (যাতে ফ্রি API লিমিট সাশ্রয় হয়)
 @st.cache_data(ttl=3600)
 def get_upcoming_fixtures(league_id):
     today = datetime.utcnow().strftime('%Y-%m-%d')
@@ -45,29 +41,33 @@ def get_upcoming_fixtures(league_id):
     season = current_year if datetime.utcnow().month >= 7 else current_year - 1
     
     url = f"{BASE_URL}/fixtures?league={league_id}&season={season}&from={today}&to={next_week}"
-    res = requests.get(url, headers=HEADERS).json()
-    return res.get('response', []), season
+    response = requests.get(url, headers=HEADERS)
+    if response.status_code != 200:
+        return [], season, f"API Error: {response.status_code}"
+    res = response.json()
+    if res.get('errors'):
+        return [], season, str(res['errors'])
+    return res.get('response', []), season, None
 
 @st.cache_data(ttl=86400)
 def get_team_stats(league_id, season, team_id):
     url = f"{BASE_URL}/teams/statistics?league={league_id}&season={season}&team={team_id}"
-    res = requests.get(url, headers=HEADERS).json()
-    return res.get('response', {})
+    response = requests.get(url, headers=HEADERS)
+    if response.status_code != 200:
+        return {}
+    return response.json().get('response', {})
 
 def predict_match(home_stats, away_stats):
     try:
-        # হোম ও অ্যাওয়ে গোল গড় বের করা
         home_for = float(home_stats['goals']['for']['average']['home'])
         home_against = float(home_stats['goals']['against']['average']['home'])
         
         away_for = float(away_stats['goals']['for']['average']['away'])
         away_against = float(away_stats['goals']['against']['average']['away'])
         
-        # এক্সপেক্টেড গোল (xG) হিসাব
         home_xg = (home_for + away_against) / 2
         away_xg = (away_for + home_against) / 2
         
-        # Poisson Distribution মডেল (০ থেকে ৬ গোল পর্যন্ত সম্ভাবনা)
         home_probs = [poisson.pmf(i, home_xg) for i in range(7)]
         away_probs = [poisson.pmf(i, away_xg) for i in range(7)]
         
@@ -100,15 +100,16 @@ def predict_match(home_stats, away_stats):
     except Exception:
         return None
 
-# ইউজার ইন্টারফেস (UI)
 selected_league_name = st.selectbox("১. লিগ নির্বাচন করুন:", list(LEAGUES.keys()))
 league_id = LEAGUES[selected_league_name]
 
 with st.spinner("আসন্ন ম্যাচের তালিকা লোড হচ্ছে..."):
-    fixtures, season = get_upcoming_fixtures(league_id)
+    fixtures, season, err_msg = get_upcoming_fixtures(league_id)
 
-if not fixtures:
-    st.info("আগামী ৭ দিনে এই লিগে কোনো নির্ধারিত ম্যাচ পাওয়া যায়নি বা ফ্রি API লিমিট শেষ হয়েছে।")
+if err_msg:
+    st.error(f"ডেটা আনতে সমস্যা হয়েছে: {err_msg}")
+elif not fixtures:
+    st.info("আগামী ৭ দিনে এই লিগে কোনো নির্ধারিত ম্যাচ পাওয়া যায়নি। অন্য একটি লিগ সিলেক্ট করে দেখুন।")
 else:
     match_options = {}
     for f in fixtures:
