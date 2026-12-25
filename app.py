@@ -217,3 +217,5 @@ with tab2:
         home_label = m_home_name if m_home_name.strip() else "Home Team"
         away_label = m_away_name if m_away_name.strip() else "Away Team"
         res_manual = calculate_prediction(h_scored_total / h_matches, h_conceded_total / h_matches, a_scored_total / a_matches, a_conceded_total / a_matches)
+        info_manual = f"হিসাবের ভিত্তি: {home_label} ({h_matches} ম্যাচ) এবং {away_label} ({a_matches} ম্যাচ)"
+        display_results(home_label, away_label, res_manual, info_manual)
