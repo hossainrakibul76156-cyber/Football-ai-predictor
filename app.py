@@ -92,7 +92,6 @@ def display_results(h_name, a_name, res, info_text=""):
 
 tab1, tab2 = st.tabs(["🌍 বড় লিগ ও কাপ (অটো ২৫ ম্যাচ)", "🏆 ছোট কাপ ও কাস্টম (১-১০০ ম্যাচ)"])
 
-# ================= ট্যাব ১: অটোমেটিক ২৫ ম্যাচ ও হোম/অ্যাওয়ে ফর্ম =================
 with tab1:
     api_key = st.secrets.get("FOOTBALL_DATA_KEY", "").strip()
     if not api_key:
@@ -130,7 +129,6 @@ with tab1:
 
         @st.cache_data(ttl=3600)
         def get_team_venue_goals(team_id, is_home=True):
-            # শেষ ২৫টি ম্যাচ থেকে হোম বা অ্যাওয়ে আলাদা ফর্ম বের করা
             url = f"{BASE_URL}/teams/{team_id}/matches?status=FINISHED&limit=25"
             res = requests.get(url, headers=HEADERS)
             if res.status_code != 200:
@@ -163,7 +161,6 @@ with tab1:
                             
             if all_count == 0:
                 return None
-            # অন্তত ৪টি হোম/অ্যাওয়ে ম্যাচ থাকলে সেটির গড় নেবে, নাহলে সব ম্যাচের গড় নেবে
             if venue_count >= 4:
                 return {"avg_scored": venue_scored / venue_count, "avg_conceded": venue_conceded / venue_count, "used": f"ঘরের/বাইরের মাঠের {venue_count} ম্যাচ"}
             return {"avg_scored": all_scored / all_count, "avg_conceded": all_conceded / all_count, "used": f"মোট {all_count} ম্যাচ"}
@@ -198,9 +195,8 @@ with tab1:
                 else:
                     st.error("এই দলগুলোর পর্যাপ্ত ডেটা পাওয়া যায়নি।")
 
-# ================= ট্যাব ২: ছোট কাপ ও কাস্টম ম্যাচ (১-১০০ ম্যাচ) =================
 with tab2:
-    st.info("💡 বাংলাদেশ, কাতার, ইতালি কাপ বা যেকোনো লিগের পয়েন্ট টেবিল (Overall বা Home/Away) দেখে নিচের ঘরগুলো পূরণ করুন।")
+    st.info("💡 বাংলাদেশ, কাতার, ইতালি কাপ বা যেকোনো লিগের পয়েন্ট টেবিল দেখে নিচের ঘরগুলো পূরণ করুন।")
     
     col_h, col_a = st.columns(2)
     with col_h:
@@ -217,16 +213,7 @@ with tab2:
         a_scored_total = st.number_input("মোট গোল করেছে:", min_value=0, max_value=300, value=28, key="as")
         a_conceded_total = st.number_input("মোট গোল খেয়েছে:", min_value=0, max_value=300, value=18, key="ac")
 
-    if st.button("🔮 কাস্টম ম্যাচ প্রেডিকশন দেখুন",     if st.button("🔮 কাস্টম ম্যাচ প্রেডিকশন দেখুন", key="manual_btn", use_container_width=True):
+    if st.button("🔮 কাস্টম ম্যাচ প্রেডিকশন দেখুন", key="manual_btn", use_container_width=True):
         home_label = m_home_name if m_home_name.strip() else "Home Team"
         away_label = m_away_name if m_away_name.strip() else "Away Team"
-        
-        res_manual = calculate_prediction(
-            h_scored_total / h_matches,
-            h_conceded_total / h_matches,
-            a_scored_total / a_matches,
-            a_conceded_total / a_matches
-        )
-        info_manual = f"হিসাবের ভিত্তি: {home_label} ({h_matches} ম্যাচ) এবং {away_label} ({a_matches} ম্যাচ)"
-        display_results(home_label, away_label, res_manual, info_manual)
-
+        res_manual = calculate_prediction(h_scored_total / h_matches, h_conceded_total / h_matches, a_scored_total / a_matches, a_conceded_total / a_matches)
