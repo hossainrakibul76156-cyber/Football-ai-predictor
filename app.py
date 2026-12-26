@@ -7,7 +7,7 @@ from cricket_engine import run_cricket_ui
 st.set_page_config(page_title="Sports AI Predictor", page_icon="🏆", layout="centered")
 st.title("🏆 All-in-One Sports AI Predictor")
 
-sport = st.radio("খেলা নির্বাচন করুন:", ["⚽ ফুটবল (Football AI)", "🏏 ক্রিকেট (Cricket AI - T20/ODI)"], horizontal=True)
+sport = st.radio("বিভাগ নির্বাচন করুন:", ["⚽ ফুটবল (Football AI)", "🏏 ক্রিকেট (Cricket AI)", "📊 De-vig ও CLV চেকার"], horizontal=True)
 st.divider()
 
 if sport == "⚽ ফুটবল (Football AI)":
@@ -38,40 +38,25 @@ if sport == "⚽ ফুটবল (Football AI)":
 
         @st.cache_data(ttl=3600)
         def get_weighted_recent_stats(tid):
-            # চলতি সিজনের সর্বশেষ ১০টি ম্যাচ নেওয়া হচ্ছে
             r = requests.get(f"{BASE_URL}/teams/{tid}/matches?status=FINISHED&limit=10", headers=HEADERS)
             if r.status_code != 200:
                 return None
             matches = r.json().get('matches', [])
-            # নতুন ম্যাচগুলো আগে আনার জন্য রিভার্স করা হলো
             matches.reverse()
-            
             goals_for, goals_against = [], []
             for m in matches:
                 sc = m.get('score', {}).get('fullTime', {})
                 hg, ag = sc.get('home'), sc.get('away')
                 if hg is not None and ag is not None:
                     if m['homeTeam']['id'] == tid:
-                        goals_for.append(hg)
-                        goals_against.append(ag)
+                        goals_for.append(hg); goals_against.append(ag)
                     else:
-                        goals_for.append(ag)
-                        goals_against.append(hg)
-                        
+                        goals_for.append(ag); goals_against.append(hg)
             n = len(goals_for)
-            if n == 0:
-                return None
-            if n <= 5:
-                return sum(goals_for)/n, sum(goals_against)/n, f"সাম্প্রতিক {n} ম্যাচ"
-            
-            # সর্বশেষ ৫ ম্যাচকে ৭০% এবং আগের ৫ ম্যাচকে ৩০% গুরুত্ব দেওয়া হলো
-            rec_f = sum(goals_for[:5]) / 5
-            rec_a = sum(goals_against[:5]) / 5
-            old_f = sum(goals_for[5:]) / len(goals_for[5:])
-            old_a = sum(goals_against[5:]) / len(goals_against[5:])
-            
-            w_f = (rec_f * 0.70) + (old_f * 0.30)
-            w_a = (rec_a * 0.70) + (old_a * 0.30)
+            if n == 0: return None
+            if n <= 5: return sum(goals_for)/n, sum(goals_against)/n, f"সাম্প্রতিক {n} ম্যাচ"
+            w_f = ((sum(goals_for[:5]) / 5) * 0.70) + ((sum(goals_for[5:]) / len(goals_for[5:])) * 0.30)
+            w_a = ((sum(goals_against[:5]) / 5) * 0.70) + ((sum(goals_against[5:]) / len(goals_against[5:])) * 0.30)
             return w_f, w_a, f"সাম্প্রতিক {n} ম্যাচ (শেষ ৫ ম্যাচে ৭০% গুরুত্ব)"
 
         lg = st.selectbox("১. লিগ নির্বাচন করুন:", list(LEAGUES.keys()))
@@ -94,7 +79,7 @@ if sport == "⚽ ফুটবল (Football AI)":
                     st.error("পর্যাপ্ত ডেটা পাওয়া যায়নি।")
 
     else:
-        st.info("💡 চলতি সিজনের একদম সাম্প্রতিক ৬ থেকে ১০টি ম্যাচের গোল সংখ্যা Flashscore দেখে নিচের ঘরে বসান।")
+        st.info("💡 চলতি সিজনের সাম্প্রতিক ৬ থেকে ১০টি ম্যাচের গোল সংখ্যা Flashscore দেখে নিচের ঘরে বসান।")
         c1, c2 = st.columns(2)
         with c1:
             st.subheader("🏠 হোম টিম")
@@ -114,5 +99,58 @@ if sport == "⚽ ফুটবল (Football AI)":
             res = calculate_prediction(hs/hm, hc/hm, as_/am, ac/am)
             display_results(h_lbl, a_lbl, res, f"ভিত্তি: চলতি সিজনের সাম্প্রতিক {hm} ও {am} ম্যাচ")
 
-else:
+elif sport == "🏏 ক্রিকেট (Cricket AI)":
     run_cricket_ui()
+
+else:
+    st.subheader("📊 De-vig Probability এবং CLV ক্যালকুলেটর")
+    st.info("💡 মার্কেটের অডস বসিয়ে কমিশন (Vig) বাদ দিয়ে আসল গাণিতিক সম্ভাবনা এবং আপনার এআই মডেলের সাথে তুলনা দেখুন।")
+    
+    m_type = st.radio("মার্কেটের ধরন:", ["2-Way (Over/Under, BTTS বা ক্রিকেট)", "3-Way (ফুটবল 1X2)"], horizontal=True)
+    
+    if m_type == "2-Way (Over/Under, BTTS বা ক্রিকেট)":
+        c1, c2 = st.columns(2)
+        with c1:
+            o1 = st.number_input("অপশন ১ অডস (যেমন: Over 2.5):", min_value=1.01, max_value=50.0, value=1.86, step=0.01)
+        with c2:
+            o2 = st.number_input("অপশন ২ অডস (যেমন: Under 2.5):", min_value=1.01, max_value=50.0, value=2.00, step=0.01)
+            
+        ai_prob = st.number_input("আপনার এআই মডেলের দেওয়া অপশন ১-এর সম্ভাবনা (%):", min_value=1.0, max_value=99.0, value=53.0, step=0.1)
+        
+        if st.button("🧮 De-vig ও CLV হিসাব করুন", key="dv2", use_container_width=True):
+            p1, p2 = (1 / o1) * 100, (1 / o2) * 100
+            tot = p1 + p2
+            vig = tot - 100
+            dv1, dv2 = (p1 / tot) * 100, (p2 / tot) * 100
+            clv_diff = ai_prob - dv1
+            
+            st.success(f"মার্কেট কমিশন (Vig): {vig:.2f}%")
+            r1, r2 = st.columns(2)
+            r1.metric("অপশন ১ আসল সম্ভাবনা (De-vig)", f"{dv1:.1f}%")
+            r2.metric("অপশন ২ আসল সম্ভাবনা (De-vig)", f"{dv2:.1f}%")
+            st.metric("মডেল বনাম মার্কেট পার্থক্য (CLV Edge)", f"{clv_diff:+.1f}%", delta=f"{clv_diff:+.1f}%")
+            
+    else:
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            o1 = st.number_input("হোম জয় (1) অডস:", min_value=1.01, max_value=50.0, value=2.00, step=0.01)
+        with c2:
+            ox = st.number_input("ড্র (X) অডস:", min_value=1.01, max_value=50.0, value=3.50, step=0.01)
+        with c3:
+            o2 = st.number_input("অ্যাওয়ে জয় (2) অডস:", min_value=1.01, max_value=50.0, value=4.00, step=0.01)
+            
+        ai_prob3 = st.number_input("আপনার এআই মডেলের দেওয়া হোম জয়ের সম্ভাবনা (%):", min_value=1.0, max_value=99.0, value=50.0, step=0.1)
+        
+        if st.button("🧮 De-vig ও CLV হিসাব করুন", key="dv3", use_container_width=True):
+            p1, px, p2 = (1 / o1) * 100, (1 / ox) * 100, (1 / o2) * 100
+            tot = p1 + px + p2
+            vig = tot - 100
+            dv1, dvx, dv2 = (p1 / tot) * 100, (px / tot) * 100, (p2 / tot) * 100
+            clv_diff = ai_prob3 - dv1
+            
+            st.success(f"মার্কেট কমিশন (Vig): {vig:.2f}%")
+            r1, r2, r3 = st.columns(3)
+            r1.metric("হোম (De-vig)", f"{dv1:.1f}%")
+            r2.metric("ড্র (De-vig)", f"{dvx:.1f}%")
+            r3.metric("অ্যাওয়ে (De-vig)", f"{dv2:.1f}%")
+            st.metric("হোম জয়ে মডেল বনাম মার্কেট (CLV)", f"{clv_diff:+.1f}%", delta=f"{clv_diff:+.1f}%")
