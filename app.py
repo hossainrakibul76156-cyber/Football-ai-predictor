@@ -104,31 +104,43 @@ elif sport == "🏏 ক্রিকেট (Cricket AI)":
 
 else:
     st.subheader("📊 De-vig Probability এবং CLV ক্যালকুলেটর")
-    st.info("💡 মার্কেটের অডস বসিয়ে কমিশন (Vig) বাদ দিয়ে আসল গাণিতিক সম্ভাবনা এবং আপনার এআই মডেলের সাথে তুলনা দেখুন।")
+    st.info("💡 যেকোনো মার্কেট (Over/Under, BTTS Yes/No, Home/Draw/Away) সিলেক্ট করে আসল সম্ভাবনা ও CLV দেখুন।")
     
     m_type = st.radio("মার্কেটের ধরন:", ["2-Way (Over/Under, BTTS বা ক্রিকেট)", "3-Way (ফুটবল 1X2)"], horizontal=True)
     
     if m_type == "2-Way (Over/Under, BTTS বা ক্রিকেট)":
+        sub_market = st.selectbox("সাব-মার্কেট বেছে নিন:", ["Over / Under (গোল বা রান)", "BTTS (Yes / No)", "ক্রিকেট / ২-দলের ম্যাচ (Team 1 / Team 2)"])
+        
+        if sub_market == "Over / Under (গোল বা রান)":
+            lbl1, lbl2 = "Over (যেমন: Over 2.5)", "Under (যেমন: Under 2.5)"
+        elif sub_market == "BTTS (Yes / No)":
+            lbl1, lbl2 = "BTTS Yes (উভয় দল গোল)", "BTTS No (গোল হবে না)"
+        else:
+            lbl1, lbl2 = "দল ১ জয় (Team 1)", "দল ২ জয় (Team 2)"
+
         c1, c2 = st.columns(2)
         with c1:
-            o1 = st.number_input("অপশন ১ অডস (যেমন: Over 2.5):", min_value=1.01, max_value=50.0, value=1.86, step=0.01)
+            o1 = st.number_input(f"{lbl1} অডস:", min_value=1.01, max_value=50.0, value=1.86, step=0.01)
         with c2:
-            o2 = st.number_input("অপশন ২ অডস (যেমন: Under 2.5):", min_value=1.01, max_value=50.0, value=2.00, step=0.01)
+            o2 = st.number_input(f"{lbl2} অডস:", min_value=1.01, max_value=50.0, value=2.00, step=0.01)
             
-        ai_prob = st.number_input("আপনার এআই মডেলের দেওয়া অপশন ১-এর সম্ভাবনা (%):", min_value=1.0, max_value=99.0, value=53.0, step=0.1)
+        target_opt = st.selectbox("কোন অপশনটির সাথে এআই মডেলের তুলনা করবেন?", [lbl1, lbl2])
+        ai_prob = st.number_input(f"আপনার এআই মডেলের দেওয়া '{target_opt}'-এর সম্ভাবনা (%):", min_value=1.0, max_value=99.0, value=53.0, step=0.1)
         
         if st.button("🧮 De-vig ও CLV হিসাব করুন", key="dv2", use_container_width=True):
             p1, p2 = (1 / o1) * 100, (1 / o2) * 100
             tot = p1 + p2
             vig = tot - 100
             dv1, dv2 = (p1 / tot) * 100, (p2 / tot) * 100
-            clv_diff = ai_prob - dv1
+            
+            selected_dv = dv1 if target_opt == lbl1 else dv2
+            clv_diff = ai_prob - selected_dv
             
             st.success(f"মার্কেট কমিশন (Vig): {vig:.2f}%")
             r1, r2 = st.columns(2)
-            r1.metric("অপশন ১ আসল সম্ভাবনা (De-vig)", f"{dv1:.1f}%")
-            r2.metric("অপশন ২ আসল সম্ভাবনা (De-vig)", f"{dv2:.1f}%")
-            st.metric("মডেল বনাম মার্কেট পার্থক্য (CLV Edge)", f"{clv_diff:+.1f}%", delta=f"{clv_diff:+.1f}%")
+            r1.metric(f"{lbl1} (De-vig)", f"{dv1:.1f}%")
+            r2.metric(f"{lbl2} (De-vig)", f"{dv2:.1f}%")
+            st.metric(f"'{target_opt}'-এ মডেল বনাম মার্কেট (CLV Edge)", f"{clv_diff:+.1f}%", delta=f"{clv_diff:+.1f}%")
             
     else:
         c1, c2, c3 = st.columns(3)
@@ -139,18 +151,21 @@ else:
         with c3:
             o2 = st.number_input("অ্যাওয়ে জয় (2) অডস:", min_value=1.01, max_value=50.0, value=4.00, step=0.01)
             
-        ai_prob3 = st.number_input("আপনার এআই মডেলের দেওয়া হোম জয়ের সম্ভাবনা (%):", min_value=1.0, max_value=99.0, value=50.0, step=0.1)
+        target_3way = st.selectbox("কোন ফলাফলটির সাথে এআই মডেলের তুলনা করবেন?", ["হোম জয় (1)", "ড্র (X)", "অ্যাওয়ে জয় (2)"])
+        ai_prob3 = st.number_input(f"আপনার এআই মডেলের দেওয়া '{target_3way}'-এর সম্ভাবনা (%):", min_value=1.0, max_value=99.0, value=50.0, step=0.1)
         
         if st.button("🧮 De-vig ও CLV হিসাব করুন", key="dv3", use_container_width=True):
             p1, px, p2 = (1 / o1) * 100, (1 / ox) * 100, (1 / o2) * 100
             tot = p1 + px + p2
             vig = tot - 100
             dv1, dvx, dv2 = (p1 / tot) * 100, (px / tot) * 100, (p2 / tot) * 100
-            clv_diff = ai_prob3 - dv1
+            
+            selected_dv3 = dv1 if target_3way == "হোম জয় (1)" else (dvx if target_3way == "ড্র (X)" else dv2)
+            clv_diff = ai_prob3 - selected_dv3
             
             st.success(f"মার্কেট কমিশন (Vig): {vig:.2f}%")
             r1, r2, r3 = st.columns(3)
-            r1.metric("হোম (De-vig)", f"{dv1:.1f}%")
+            r1.metric("হোম জয় (De-vig)", f"{dv1:.1f}%")
             r2.metric("ড্র (De-vig)", f"{dvx:.1f}%")
-            r3.metric("অ্যাওয়ে (De-vig)", f"{dv2:.1f}%")
-            st.metric("হোম জয়ে মডেল বনাম মার্কেট (CLV)", f"{clv_diff:+.1f}%", delta=f"{clv_diff:+.1f}%")
+            r3.metric("অ্যাওয়ে জয় (De-vig)", f"{dv2:.1f}%")
+            st.metric(f"'{target_3way}'-এ মডেল বনাম মার্কেট (CLV)", f"{clv_diff:+.1f}%", delta=f"{clv_diff:+.1f}%")
