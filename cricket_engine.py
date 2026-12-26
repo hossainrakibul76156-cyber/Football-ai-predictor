@@ -7,14 +7,12 @@ def calculate_cricket_prediction(format_type, t1_nrr, t1_wins, t1_losses, t2_nrr
     
     pitch_factor = 1.08 if pitch_type == "ব্যাটিং পিচ (High Scoring)" else (0.92 if pitch_type == "বোলিং/স্পিন পিচ (Low Scoring)" else 1.0)
     
-    # NRR থেকে সম্ভাব্য রান রেট বের করা
     t1_expected_rr = (base_rr + (t1_nrr / 2) - (t2_nrr / 2)) * pitch_factor
     t2_expected_rr = (base_rr + (t2_nrr / 2) - (t1_nrr / 2)) * pitch_factor
     
     t1_proj_score = round(t1_expected_rr * overs)
     t2_proj_score = round(t2_expected_rr * overs)
     
-    # NRR (৬০% গুরুত্ব) এবং জয়ের হার (৪০% গুরুত্ব) মিলিয়ে শক্তিমত্তা হিসাব
     t1_matches = max(1, t1_wins + t1_losses)
     t2_matches = max(1, t2_wins + t2_losses)
     
