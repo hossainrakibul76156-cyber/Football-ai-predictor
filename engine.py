@@ -3,8 +3,9 @@ import pandas as pd
 from scipy.stats import poisson
 
 def calculate_prediction(home_for, home_against, away_for, away_against):
-    home_xg = (home_for + away_against) / 2
-    away_xg = (away_for + home_against) / 2
+    # হোম অ্যাডভান্টেজ (+৮% আক্রমণ, -৫% গোল হজম) যুক্ত করা হলো
+    home_xg = ((home_for * 1.08) + (away_against * 1.05)) / 2
+    away_xg = ((away_for * 0.95) + (home_against * 0.95)) / 2
     
     home_probs = [poisson.pmf(i, home_xg) for i in range(8)]
     away_probs = [poisson.pmf(i, away_xg) for i in range(8)]
@@ -37,10 +38,10 @@ def calculate_prediction(home_for, home_against, away_for, away_against):
     score_list.sort(key=lambda x: x[1], reverse=True)
     top_3_scores = [(s, (p / total_prob) * 100) for s, p in score_list[:3]]
     
-    ht_h = [poisson.pmf(i, home_xg * 0.45) for i in range(6)]
-    ht_a = [poisson.pmf(i, away_xg * 0.45) for i in range(6)]
-    sh_h = [poisson.pmf(i, home_xg * 0.55) for i in range(6)]
-    sh_a = [poisson.pmf(i, away_xg * 0.55) for i in range(6)]
+    ht_h = [poisson.pmf(i, home_xg * 0.44) for i in range(6)]
+    ht_a = [poisson.pmf(i, away_xg * 0.44) for i in range(6)]
+    sh_h = [poisson.pmf(i, home_xg * 0.56) for i in range(6)]
+    sh_a = [poisson.pmf(i, away_xg * 0.56) for i in range(6)]
     
     ht_ft = {"1/1": 0.0, "1/X": 0.0, "1/2": 0.0, "X/1": 0.0, "X/X": 0.0, "X/2": 0.0, "2/1": 0.0, "2/X": 0.0, "2/2": 0.0}
     ht_total = 0.0
