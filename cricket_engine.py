@@ -2,46 +2,36 @@ import streamlit as st
 import pandas as pd
 import math
 
-# Normal CDF ফাংশন (ওভার/আন্ডার শতাংশ বের করার জন্য)
 def norm_cdf(x, mean, std):
     return 0.5 * (1 + math.erf((x - mean) / (std * math.sqrt(2))))
 
-def calculate_cricket_prediction(format_type, t1_nrr, t1_wins, t1_losses, t2_nrr, t2_wins, t2_losses, pitch_type, toss_winner, bat_first, team1_name, team2_name):
+def calculate_cricket_prediction(format_type, venue_avg, t1_avg_runs, t1_conc_runs, t2_avg_runs, t2_conc_runs, bat_first, dew_factor, team1_name, team2_name):
     overs = 20 if format_type == "T20" else 50
-    base_rr = 8.0 if format_type == "T20" else 5.5
-    std_dev = 22.0 if format_type == "T20" else 38.0
+    std_dev = 20.0 if format_type == "T20" else 35.0
     
-    pitch_factor = 1.08 if pitch_type == "ব্যাটিং পিচ (High Scoring)" else (0.92 if pitch_type == "বোলিং/স্পিন পিচ (Low Scoring)" else 1.0)
+    # মাঠের গড় স্কোর (৪০%) + দলের ব্যাটিং গড় (৩৫%) + প্রতিপক্ষের বোলিং গড় (২৫%)
+    t1_proj = round((venue_avg * 0.40) + (t1_avg_runs * 0.35) + (t2_conc_runs * 0.25))
+    t2_proj = round((venue_avg * 0.40) + (t2_avg_runs * 0.35) + (t1_conc_runs * 0.25))
     
-    t1_expected_rr = (base_rr + (t1_nrr / 2) - (t2_nrr / 2)) * pitch_factor
-    t2_expected_rr = (base_rr + (t2_nrr / 2) - (t1_nrr / 2)) * pitch_factor
+    # দলের সামগ্রিক শক্তিমত্তা (Net Run Difference)
+    t1_net = t1_avg_runs - t1_conc_runs
+    t2_net = t2_avg_runs - t2_conc_runs
+    diff = (t1_net - t2_net) * (0.045 if format_type == "T20" else 0.025)
     
-    t1_proj_score = round(t1_expected_rr * overs)
-    t2_proj_score = round(t2_expected_rr * overs)
-    
-    t1_matches = max(1, t1_wins + t1_losses)
-    t2_matches = max(1, t2_wins + t2_losses)
-    
-    t1_win_rate = t1_wins / t1_matches
-    t2_win_rate = t2_wins / t2_matches
-    
-    nrr_diff = (t1_nrr - t2_nrr) * 0.6
-    win_diff = (t1_win_rate - t2_win_rate) * 1.5
-    total_score = nrr_diff + win_diff
-    
-    if toss_winner == team1_name:
-        total_score += 0.25
-    elif toss_winner == team2_name:
-        total_score -= 0.25
-        
-    t1_win_prob = (1 / (1 + math.exp(-total_score))) * 100
+    # শিশির (Dew) ও পরে ব্যাটিং করার সুবিধা
+    if dew_factor == "হ্যাঁ (রাতের ম্যাচ / শিশির আছে)":
+        if bat_first == team1_name:
+            diff -= 0.30  # দল ২ পরে ব্যাট করে সুবিধা পাবে
+        else:
+            diff += 0.30  # দল ১ পরে ব্যাট করে সুবিধা পাবে
+            
+    t1_win_prob = (1 / (1 + math.exp(-diff))) * 100
     t2_win_prob = 100 - t1_win_prob
     
-    # ১ম ইনিংসে ব্যাট করা দলের স্কোর ও Over/Under লাইন
-    first_inn_score = t2_proj_score if bat_first == team2_name else t1_proj_score
+    # ১ম ইনিংসে ব্যাট করা দলের স্কোর ও Over/Under
+    first_inn_score = t2_proj if bat_first == team2_name else t1_proj
     first_inn_team = team2_name if bat_first == team2_name else team1_name
     
-    # গড় স্কোরের কাছাকাছি ৩টি বাস্তবসম্মত রান লাইন তৈরি
     mid_line = round(first_inn_score / 5) * 5 - 0.5
     step = 10 if format_type == "T20" else 15
     lines = [mid_line - step, mid_line, mid_line + step]
@@ -55,14 +45,10 @@ def calculate_cricket_prediction(format_type, t1_nrr, t1_wins, t1_losses, t2_nrr
             "Over (বেশি)": f"{over_p:.1f}%",
             "Under (কম)": f"{under_p:.1f}%"
         })
-    
+        
     return {
         "t1_win": t1_win_prob,
         "t2_win": t2_win_prob,
-        "t1_score": t1_proj_score,
-        "t2_score": t2_proj_score,
-        "t1_rr": t1_expected_rr,
-        "t2_rr": t2_expected_rr,
         "first_inn_team": first_inn_team,
         "first_inn_score": first_inn_score,
         "ou_df": pd.DataFrame(ou_rows),
@@ -70,40 +56,39 @@ def calculate_cricket_prediction(format_type, t1_nrr, t1_wins, t1_losses, t2_nrr
     }
 
 def run_cricket_ui():
-    st.info("💡 Cricbuzz পয়েন্ট টেবিল থেকে দলের জয় (W), পরাজয় (L) এবং NRR বসিয়ে ১ম ইনিংসের Over/Under ও জয়ের সম্ভাবনা দেখুন।")
+    st.info("💡 Cricbuzz-এর Venue Stats থেকে মাঠের গড় ১ম ইনিংস স্কোর এবং দুই দলের শেষ ৫ ম্যাচের গড় রান বসিয়ে নিখুঁত ফলাফল পান।")
     
     c_top1, c_top2 = st.columns(2)
     with c_top1:
-        format_type = st.selectbox("ফরম্যাট নির্বাচন করুন:", ["T20", "ODI"])
+        format_type = st.selectbox("ফরম্যাট:", ["T20", "ODI"])
     with c_top2:
-        pitch_type = st.selectbox("পিচের ধরন:", ["ব্যালেন্সড পিচ (Balanced)", "ব্যাটিং পিচ (High Scoring)", "বোলিং/স্পিন পিচ (Low Scoring)"])
+        default_venue = 165 if format_type == "T20" else 265
+        venue_avg = st.number_input("এই মাঠের গড় ১ম ইনিংস স্কোর:", min_value=80, max_value=450, value=default_venue)
         
     col1, col2 = st.columns(2)
     with col1:
         st.subheader("🏏 দল ১ (Team A)")
         t1_name = st.text_input("দল ১-এর নাম:", value="", placeholder="যেমন: BRH", key="ct1")
-        t1_wins = st.number_input("মোট জয় (W):", min_value=0, max_value=50, value=2, key="tw1")
-        t1_losses = st.number_input("মোট পরাজয় (L):", min_value=0, max_value=50, value=1, key="tl1")
-        t1_nrr = st.number_input("নেট রান রেট (NRR):", min_value=-10.000, max_value=10.000, value=-0.520, step=0.001, format="%.3f", key="tnrr1")
+        t1_avg = st.number_input("শেষ ৫ ম্যাচে গড় রান করেছে:", min_value=50, max_value=450, value=160 if format_type=="T20" else 260, key="ta1")
+        t1_conc = st.number_input("শেষ ৫ ম্যাচে গড় রান দিয়েছে:", min_value=50, max_value=450, value=162 if format_type=="T20" else 255, key="tc1")
         
     with col2:
         st.subheader("🏏 দল ২ (Team B)")
         t2_name = st.text_input("দল ২-এর নাম:", value="", placeholder="যেমন: SYS", key="ct2")
-        t2_wins = st.number_input("মোট জয় (W):", min_value=0, max_value=50, value=1, key="tw2")
-        t2_losses = st.number_input("মোট পরাজয় (L):", min_value=0, max_value=50, value=2, key="tl2")
-        t2_nrr = st.number_input("নেট রান রেট (NRR):", min_value=-10.000, max_value=10.000, value=0.456, step=0.001, format="%.3f", key="tnrr2")
+        t2_avg = st.number_input("শেষ ৫ ম্যাচে গড় রান করেছে:", min_value=50, max_value=450, value=168 if format_type=="T20" else 270, key="ta2")
+        t2_conc = st.number_input("শেষ ৫ ম্যাচে গড় রান দিয়েছে:", min_value=50, max_value=450, value=158 if format_type=="T20" else 250, key="tc2")
         
     n1 = t1_name.strip() if t1_name.strip() else "Team A"
     n2 = t2_name.strip() if t2_name.strip() else "Team B"
     
-    c_toss1, c_toss2 = st.columns(2)
-    with c_toss1:
-        toss_winner = st.selectbox("টস জয়ী দল:", ["এখনো টস হয়নি", n1, n2])
-    with c_toss2:
+    c_b1, c_b2 = st.columns(2)
+    with c_b1:
         bat_first = st.selectbox("আগে ব্যাটিং করবে (1st Innings):", [n1, n2])
+    with c_b2:
+        dew_factor = st.selectbox("শিশিরের প্রভাব (Dew Factor):", ["না (দিনের ম্যাচ / শিশির নেই)", "হ্যাঁ (রাতের ম্যাচ / শিশির আছে)"])
         
     if st.button("🔮 ক্রিকেট এআই প্রেডিকশন দেখুন", key="cric_btn", use_container_width=True):
-        res = calculate_cricket_prediction(format_type, t1_nrr, t1_wins, t1_losses, t2_nrr, t2_wins, t2_losses, pitch_type, toss_winner, bat_first, n1, n2)
+        res = calculate_cricket_prediction(format_type, venue_avg, t1_avg, t1_conc, t2_avg, t2_conc, bat_first, dew_factor, n1, n2)
         
         st.success(f"{format_type} ম্যাচের বিশ্লেষণ সম্পন্ন হয়েছে!")
         m1, m2 = st.columns(2)
@@ -112,5 +97,5 @@ def run_cricket_ui():
         
         st.divider()
         st.subheader(f"📊 ১ম ইনিংস ওভার / আন্ডার ({res['first_inn_team']} - {res['overs']} ওভার)")
-        st.write(f"**সম্ভাব্য ১ম ইনিংস গড় স্কোর:** `{res['first_inn_score']}` রান")
+        st.write(f"**সম্ভাব্য ১ম ইনিংস স্কোর:** `{res['first_inn_score']}` রান")
         st.table(res['ou_df'])
