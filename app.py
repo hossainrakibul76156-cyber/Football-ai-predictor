@@ -3,12 +3,11 @@ import requests
 from datetime import datetime, timedelta
 from engine import calculate_prediction, display_results
 from cricket_engine import run_cricket_ui
-from market_engine import run_market_ui
 
 st.set_page_config(page_title="Sports AI Predictor", page_icon="🏆", layout="centered")
 st.title("🏆 All-in-One Sports AI Predictor")
 
-sport = st.radio("বিভাগ নির্বাচন করুন:", ["⚽ ফুটবল (Football AI)", "🏏 ক্রিকেট (Cricket AI)", "📊 De-vig ও মার্কেট মুভমেন্ট"], horizontal=True)
+sport = st.radio("খেলা নির্বাচন করুন:", ["⚽ ফুটবল (Football AI)", "🏏 ক্রিকেট (Cricket AI - T20/ODI)"], horizontal=True)
 st.divider()
 
 if sport == "⚽ ফুটবল (Football AI)":
@@ -100,8 +99,5 @@ if sport == "⚽ ফুটবল (Football AI)":
             res = calculate_prediction(hs/hm, hc/hm, as_/am, ac/am)
             display_results(h_lbl, a_lbl, res, f"ভিত্তি: চলতি সিজনের সাম্প্রতিক {hm} ও {am} ম্যাচ")
 
-elif sport == "🏏 ক্রিকেট (Cricket AI)":
-    run_cricket_ui()
-
 else:
-    run_market_ui()
+    run_cricket_ui()
