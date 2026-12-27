@@ -7,7 +7,7 @@ from cricket_engine import run_cricket_ui
 st.set_page_config(page_title="Sports AI Predictor", page_icon="🏆", layout="centered")
 st.title("🏆 All-in-One Sports AI Predictor")
 
-sport = st.radio("বিভাগ নির্বাচন করুন:", ["⚽ ফুটবল (Football AI)", "🏏 ক্রিকেট (Cricket AI)", "📊 De-vig ও CLV চেকার"], horizontal=True)
+sport = st.radio("বিভাগ নির্বাচন করুন:", ["⚽ ফুটবল (Football AI)", "🏏 ক্রিকেট (Cricket AI)", "📊 De-vig ও মার্কেট মুভমেন্ট"], horizontal=True)
 st.divider()
 
 if sport == "⚽ ফুটবল (Football AI)":
@@ -103,69 +103,84 @@ elif sport == "🏏 ক্রিকেট (Cricket AI)":
     run_cricket_ui()
 
 else:
-    st.subheader("📊 De-vig Probability এবং CLV ক্যালকুলেটর")
-    st.info("💡 যেকোনো মার্কেট (Over/Under, BTTS Yes/No, Home/Draw/Away) সিলেক্ট করে আসল সম্ভাবনা ও CLV দেখুন।")
+    st.subheader("📊 De-vig Probability ও মার্কেট মুভমেন্ট (ফুটবল ও ক্রিকেট)")
+    st.info("💡 Pinnacle বা OddsPortal থেকে Opening Odds এবং Current Odds বসিয়ে মার্কেট কোন দিকে ঝুঁকছে তা দেখুন।")
     
-    m_type = st.radio("মার্কেটের ধরন:", ["2-Way (Over/Under, BTTS বা ক্রিকেট)", "3-Way (ফুটবল 1X2)"], horizontal=True)
+    m_type = st.radio("মার্কেটের ধরন:", ["2-Way (ক্রিকেট, Over/Under বা BTTS)", "3-Way (ফুটবল 1X2)"], horizontal=True)
     
-    if m_type == "2-Way (Over/Under, BTTS বা ক্রিকেট)":
-        sub_market = st.selectbox("সাব-মার্কেট বেছে নিন:", ["Over / Under (গোল বা রান)", "BTTS (Yes / No)", "ক্রিকেট / ২-দলের ম্যাচ (Team 1 / Team 2)"])
-        
-        if sub_market == "Over / Under (গোল বা রান)":
-            lbl1, lbl2 = "Over (যেমন: Over 2.5)", "Under (যেমন: Under 2.5)"
-        elif sub_market == "BTTS (Yes / No)":
-            lbl1, lbl2 = "BTTS Yes (উভয় দল গোল)", "BTTS No (গোল হবে না)"
+    def show_movement_signal(move_pct, option_name):
+        if move_pct >= 7.0:
+            st.success(f"🔥 শক্তিশালী সংকেত (Steam Move): '{option_name}'-এর সম্ভাবনা মার্কেটে **{move_pct:+.1f}%** বেড়েছে!")
+        elif move_pct >= 3.0:
+            st.info(f"📈 মাঝারি সমর্থন (Moderate Move): '{option_name}'-এর দিকে মার্কেট **{move_pct:+.1f}%** ঝুঁকছে।")
+        elif move_pct <= -6.0:
+            st.warning(f"⚠️ সতর্ক সংকেত: '{option_name}'-এর সম্ভাবনা মার্কেটে **{move_pct:+.1f}%** কমে গেছে!")
         else:
-            lbl1, lbl2 = "দল ১ জয় (Team 1)", "দল ২ জয় (Team 2)"
+            st.write(f"⚖️ স্বাভাবিক ওঠানামা (Market Noise): পরিবর্তন মাত্র **{move_pct:+.1f}%** (বড় কোনো মুভ নেই)।")
 
-        c1, c2 = st.columns(2)
-        with c1:
-            o1 = st.number_input(f"{lbl1} অডস:", min_value=1.01, max_value=50.0, value=1.86, step=0.01)
-        with c2:
-            o2 = st.number_input(f"{lbl2} অডস:", min_value=1.01, max_value=50.0, value=2.00, step=0.01)
-            
-        target_opt = st.selectbox("কোন অপশনটির সাথে এআই মডেলের তুলনা করবেন?", [lbl1, lbl2])
-        ai_prob = st.number_input(f"আপনার এআই মডেলের দেওয়া '{target_opt}'-এর সম্ভাবনা (%):", min_value=1.0, max_value=99.0, value=53.0, step=0.1)
+    if m_type == "2-Way (ক্রিকেট, Over/Under বা BTTS)":
+        sub_market = st.selectbox("সাব-মার্কেট বেছে নিন:", ["ক্রিকেট ম্যাচ উইনার (Team 1 / Team 2)", "Over / Under (গোল বা রান)", "BTTS (Yes / No)"])
         
-        if st.button("🧮 De-vig ও CLV হিসাব করুন", key="dv2", use_container_width=True):
-            p1, p2 = (1 / o1) * 100, (1 / o2) * 100
-            tot = p1 + p2
-            vig = tot - 100
-            dv1, dv2 = (p1 / tot) * 100, (p2 / tot) * 100
+        if sub_market == "ক্রিকেট ম্যাচ উইনার (Team 1 / Team 2)":
+            lbl1, lbl2 = "দল ১ জয় (Team 1)", "দল ২ জয় (Team 2)"
+        elif sub_market == "Over / Under (গোল বা রান)":
+            lbl1, lbl2 = "Over (যেমন: Over 2.5)", "Under (যেমন: Under 2.5)"
+        else:
+            lbl1, lbl2 = "BTTS Yes (উভয় দল গোল)", "BTTS No (গোল হবে না)"
+
+        st.markdown("##### ১. শুরুর রেট (Opening Odds)")
+        oc1, oc2 = st.columns(2)
+        with oc1:
+            op1 = st.number_input(f"{lbl1} Opening Odds:", min_value=1.01, max_value=50.0, value=2.10, step=0.01)
+        with oc2:
+            op2 = st.number_input(f"{lbl2} Opening Odds:", min_value=1.01, max_value=50.0, value=1.78, step=0.01)
+
+        st.markdown("##### ২. বর্তমান রেট (Current Odds)")
+        cc1, cc2 = st.columns(2)
+        with cc1:
+            cu1 = st.number_input(f"{lbl1} Current Odds:", min_value=1.01, max_value=50.0, value=1.85, step=0.01)
+        with cc2:
+            cu2 = st.number_input(f"{lbl2} Current Odds:", min_value=1.01, max_value=50.0, value=2.02, step=0.01)
             
-            selected_dv = dv1 if target_opt == lbl1 else dv2
-            clv_diff = ai_prob - selected_dv
+        target_opt = st.selectbox("কোন অপশনটি বিশ্লেষণ করবেন?", [lbl1, lbl2])
+        ai_prob = st.number_input(f"আপনার এআই মডেলের দেওয়া '{target_opt}'-এর সম্ভাবনা (%):", min_value=1.0, max_value=99.0, value=55.0, step=0.1)
+        
+        if st.button("🧮 মার্কেট মুভমেন্ট ও CLV হিসাব করুন", key="dv2", use_container_width=True):
+            # Opening De-vig
+            p_op1, p_op2 = (1 / op1) * 100, (1 / op2) * 100
+            dv_op1, dv_op2 = (p_op1 / (p_op1 + p_op2)) * 100, (p_op2 / (p_op1 + p_op2)) * 100
             
-            st.success(f"মার্কেট কমিশন (Vig): {vig:.2f}%")
-            r1, r2 = st.columns(2)
-            r1.metric(f"{lbl1} (De-vig)", f"{dv1:.1f}%")
-            r2.metric(f"{lbl2} (De-vig)", f"{dv2:.1f}%")
-            st.metric(f"'{target_opt}'-এ মডেল বনাম মার্কেট (CLV Edge)", f"{clv_diff:+.1f}%", delta=f"{clv_diff:+.1f}%")
+            # Current De-vig
+            p_cu1, p_cu2 = (1 / cu1) * 100, (1 / cu2) * 100
+            tot_cu = p_cu1 + p_cu2
+            vig = tot_cu - 100
+            dv_cu1, dv_cu2 = (p_cu1 / tot_cu) * 100, (p_cu2 / tot_cu) * 100
+            
+            sel_op = dv_op1 if target_opt == lbl1 else dv_op2
+            sel_cu = dv_cu1 if target_opt == lbl1 else dv_cu2
+            move_pct = sel_cu - sel_op
+            clv_diff = ai_prob - sel_cu
+            
+            show_movement_signal(move_pct, target_opt)
+            st.caption(f"বর্তমান মার্কেট কমিশন (Vig): {vig:.2f}%")
+            
+            r1, r2, r3 = st.columns(3)
+            r1.metric("শুরুর সম্ভাবনা", f"{sel_op:.1f}%")
+            r2.metric("বর্তমান সম্ভাবনা", f"{sel_cu:.1f}%", delta=f"{move_pct:+.1f}%")
+            r3.metric("মডেল বনাম মার্কেট (CLV)", f"{clv_diff:+.1f}%", delta=f"{clv_diff:+.1f}%")
             
     else:
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            o1 = st.number_input("হোম জয় (1) অডস:", min_value=1.01, max_value=50.0, value=2.00, step=0.01)
-        with c2:
-            ox = st.number_input("ড্র (X) অডস:", min_value=1.01, max_value=50.0, value=3.50, step=0.01)
-        with c3:
-            o2 = st.number_input("অ্যাওয়ে জয় (2) অডস:", min_value=1.01, max_value=50.0, value=4.00, step=0.01)
-            
-        target_3way = st.selectbox("কোন ফলাফলটির সাথে এআই মডেলের তুলনা করবেন?", ["হোম জয় (1)", "ড্র (X)", "অ্যাওয়ে জয় (2)"])
-        ai_prob3 = st.number_input(f"আপনার এআই মডেলের দেওয়া '{target_3way}'-এর সম্ভাবনা (%):", min_value=1.0, max_value=99.0, value=50.0, step=0.1)
-        
-        if st.button("🧮 De-vig ও CLV হিসাব করুন", key="dv3", use_container_width=True):
-            p1, px, p2 = (1 / o1) * 100, (1 / ox) * 100, (1 / o2) * 100
-            tot = p1 + px + p2
-            vig = tot - 100
-            dv1, dvx, dv2 = (p1 / tot) * 100, (px / tot) * 100, (p2 / tot) * 100
-            
-            selected_dv3 = dv1 if target_3way == "হোম জয় (1)" else (dvx if target_3way == "ড্র (X)" else dv2)
-            clv_diff = ai_prob3 - selected_dv3
-            
-            st.success(f"মার্কেট কমিশন (Vig): {vig:.2f}%")
-            r1, r2, r3 = st.columns(3)
-            r1.metric("হোম জয় (De-vig)", f"{dv1:.1f}%")
-            r2.metric("ড্র (De-vig)", f"{dvx:.1f}%")
-            r3.metric("অ্যাওয়ে জয় (De-vig)", f"{dv2:.1f}%")
-            st.metric(f"'{target_3way}'-এ মডেল বনাম মার্কেট (CLV)", f"{clv_diff:+.1f}%", delta=f"{clv_diff:+.1f}%")
+        st.markdown("##### ১. শুরুর রেট (Opening Odds)")
+        oc1, oc2, oc3 = st.columns(3)
+        with oc1:
+            op1 = st.number_input("হোম (1) Opening:", min_value=1.01, max_value=50.0, value=2.20, step=0.01)
+        with oc2:
+            opx = st.number_input("ড্র (X) Opening:", min_value=1.01, max_value=50.0, value=3.40, step=0.01)
+        with oc3:
+            op2 = st.number_input("অ্যাওয়ে (2) Opening:", min_value=1.01, max_value=50.0, value=3.30, step=0.01)
+
+        st.markdown("##### ২. বর্তমান রেট (Current Odds)")
+        cc1, cc2, cc3 = st.columns(3)
+        with cc1:
+            cu1 = st.number_input("হোম (1) Current:", min_value=1.01, max_value=50.0, value=1.90, step=0.01)
+        with cc2:
